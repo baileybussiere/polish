@@ -15,8 +15,8 @@ int match_instr(char *iden, unsigned len) {
 		if( !memcmp(iden, instr_names[-T_ERR], 3*sizeof(char)) )		return T_ERR;
 		if( !memcmp(iden, instr_names[-T_CLS], 3*sizeof(char)) )		return T_CLS;
 		if( !memcmp(iden, instr_names[-T_OPN], 3*sizeof(char)) )		return T_OPN;
-		i = T_UND; j = T_DIV;
-		for( ; i >= j; i -= 4 ) {
+		i = T_UND; j = T_SSWP;
+		for( ; i > j; i -= 4 ) {
 		 	if( !memcmp(iden, instr_names[-i], 3*sizeof(char)) )		return i;
 		}
 		return T_IDEN;
@@ -31,10 +31,10 @@ int match_instr(char *iden, unsigned len) {
 		if( !memcmp(iden, instr_names[-T_OPNF], 4*sizeof(char)) )		return T_OPNF;
 		if( !memcmp(iden, instr_names[-T_CLSF], 4*sizeof(char)) )		return T_CLSF;
 		switch( iden[0] ) {
-			case 'c': i = T_CUND; j = T_CDIV; break;
-			case 'r': i = T_RUND; j = T_RDIV; break;
-			case 'l': i = T_LUND; j = T_LDIV; break;
-			case 's': i = T_SSWP; j = T_SGET; break;
+			case 'c': i = T_CUND; j = T_COVR; break;
+			case 'r': i = T_RUND; j = T_ROVR; break;
+			case 'l': i = T_LUND; j = T_LOVR; break;
+			case 's': i = T_SSWP; j = T_SCMP; break;
 			default: return T_IDEN;
 		}
 		for( ; i >= j; i -= 4 ) {
@@ -160,13 +160,14 @@ int next_tok(lex *l) {
 			  case '0': l->val_num = 0;		__advance(l); return T_CHAR;
 			  case 'a': l->val_num = '\a';	__advance(l); return T_CHAR;
 			  case 'b': l->val_num = '\b';	__advance(l); return T_CHAR;
-			  case 'r': l->val_num = '\r'; __advance(l); return T_CHAR;
-			  case 'v': l->val_num = '\v'; __advance(l); return T_CHAR;
+			  case 'r': l->val_num = '\r';  __advance(l); return T_CHAR;
+			  case 'v': l->val_num = '\v';  __advance(l); return T_CHAR;
 			}
 		}
 		if( curr_char == '"' ) { l->parsing_string = 0; curr_char = __advance(l); }
 		else { l->val_num = curr_char; __advance(l); return T_CHAR; }
 	}
+  top:
 	while( isspace(curr_char) ) {
 		curr_char = __advance(l);
 	}
@@ -176,8 +177,17 @@ int next_tok(lex *l) {
 	  case '-': __advance(l); return T_SUB;
 	  case '*': __advance(l); return T_MUL;
 	  case '/': __advance(l); return T_DIV;
-  	  case '~': __advance(l); return T_UND;
 	  case '.': __advance(l); return T_DRP;
+	  case '<': __advance(l); return T_CUND;
+	  case '>': __advance(l); return T_COVR;
+	  case '(': __advance(l); return T_RUND;
+	  case ')': __advance(l); return T_ROVR;
+	  case '[': __advance(l); return T_UND;
+	  case ']': __advance(l); return T_OVR;
+	  case '{': __advance(l); return T_LUND;
+	  case '}': __advance(l); return T_LOVR;
+	  case '%': do curr_char = __advance(l); while( curr_char != '\n' && curr_char != T_EOF );
+	  	goto top;
 	  case '0'...'9':
 	  	flags = T_INT | 0x00000A00;
 	  	while( isalphanum(curr_char) ) {

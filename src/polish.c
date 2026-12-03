@@ -45,7 +45,8 @@ int pop_bargs(stack *s, t_lnum *lhs, t_lnum *rhs, const unsigned size) {
 i.e., if the zero is top of stack (s->data + s->head - 1) and depth is 0, returns 0;
 if the zero is third from the top (s->data + s->head - 3) and depth is 1, returns 1;
 Note also that s->data + s->head has nothing (has not been written to),
-this is the reason for the leading decrement. */
+this is the reason for the leading decrement.
+In other words, number of chars below s->head - depth up until and NOT including a zero. */
 int find_str(const stack *s, const size_t depth, size_t *count) {
 	size_t height = s->head - depth;
 	*count = 0;
@@ -61,28 +62,28 @@ int do_add(stack *s, const unsigned size) {
 	t_lnum rhs = 0, lhs = 0;
 	int RERR;
 	if( (RERR = pop_bargs(s, &lhs, &rhs, size)) )						return RERR;
-	push_num(s, rhs + lhs, size);
+	push_num(s, lhs + rhs, size);
 	return 0;
 }
 int do_sub(stack *s, const unsigned size) {
 	t_lnum rhs = 0, lhs = 0;
 	int RERR;
 	if( (RERR = pop_bargs(s, &lhs, &rhs, size)) )						return RERR;
-	push_num(s, rhs - lhs, size);
+	push_num(s, lhs - rhs, size);
 	return 0;
 }
 int do_mul(stack *s, const unsigned size) {
 	t_lnum rhs = 0, lhs = 0;
 	int RERR;
 	if( (RERR = pop_bargs(s, &lhs, &rhs, size)) )						return RERR;
-	push_num(s, rhs * lhs, size);
+	push_num(s, lhs * rhs, size);
 	return 0;
 }
 int do_div(stack *s, const unsigned size) {
 	t_lnum rhs = 0, lhs = 0;
 	int RERR;
 	if( (RERR = pop_bargs(s, &lhs, &rhs, size)) )						return RERR;
-	push_num(s, rhs / lhs, size);
+	push_num(s, lhs / rhs, size);
 	return 0;
 }
 
@@ -187,7 +188,7 @@ int do_alloc(stack *s) {
 	t_lnum size = 0, ptr = 0;
 	int RERR;
 	if( (RERR = pop_num(s, &size, 4)) )			return RERR;
-	ptr = (t_lnum) malloc(size);
+	ptr = (t_lnum) calloc(size, 1);
 	push_num(s, ptr, 8);
 	return 0;
 }
@@ -209,26 +210,32 @@ int do_open_file(stack *s) {
 	switch( mode ) {
 	  case 1:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "r");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  case 2:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "w");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  case 3:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "a");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  case 9:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "r+");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  case 10:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "w+");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  case 11:
 		fp = (t_lnum) fopen((char*) (s->data + s->head - strlen), "a+");
+		s->head -= strlen + 1;
 		if( (RERR = push_num(s, fp, 8)) )		return RERR;
 		return 0;
 	  default:
@@ -282,6 +289,18 @@ int do_sgetf(stack *s) {
 	if( RERR ) return RERR_STRGET;
 	return 0;
 }
+int do_sget(stack *s) {
+	t_lnum p = 0;
+	int RERR;
+	if( (RERR = pop_num(s, &p, 8)) )				return RERR;
+	if( (RERR = push_num(s, 0, 1)) )				return RERR;
+	char *c = (char*) p;
+	while( *c ) c++;
+	if( c - (char*) p > STACK_SIZE - s->head )		return RERR_SOVERFLOW;
+	memcpy(s->data + s->head, (char*) p, c - (char*) p);
+	s->head += c - (char*) p;
+	return 0;
+}
 
 int do_sputf(stack *s) {
 	t_lnum fp = 0;
@@ -290,12 +309,28 @@ int do_sputf(stack *s) {
 	if( (RERR = pop_num(s, &fp, 8)) )				return RERR;
 	if( (RERR = find_str(s, 0, &strlen)) )			return RERR;
 #ifdef DEBUG
-	printf("\t\tStr length: %lu\n", strlen);
+	printf("\t\tStr length: %lu, writing to file %lX08\n", strlen, fp);
 #endif
 	s->head -= strlen + 1;
 	for( unsigned i = 1; i <= strlen; i++ )
 		fputc(*(char*) (s->data + s->head + i), (FILE*) fp);
 	fputc(0, (FILE*) fp);
+	return 0;
+}
+int do_sput(stack *s) {
+	t_lnum p = 0;
+	size_t strlen = 0;
+	int RERR;
+	if( (RERR = pop_num(s, &p, 8)) )				return RERR;
+	if( (RERR = find_str(s, 0, &strlen)) )			return RERR;
+#ifdef DEBUG
+	printf("A");
+	fflush(stdout);
+	//printf("\t\tStr length: %lu, writing to %lX08\n", strlen, p);
+#endif
+	s->head -= strlen + 1;
+	memcpy((char*) p, (char*) (s->data + s->head + 1), strlen);
+	*(char*) (p + strlen) = 0;
 	return 0;
 }
 
@@ -411,7 +446,8 @@ int do_sscan(stack *s) {
 	printf("\t\tFormat str length: %lu\n", fmtcount);
 #endif
 	fmtptr -= fmtcount;
-	strptr -= fmtcount;
+	strptr -= fmtcount+1;
+	baseptr -= fmtcount+1;
 	if( (RERR = find_str(s, fmtcount+1, &strcount)) )						return RERR;
 	strptr -= strcount;
 	baseptr -= strcount + 1;
@@ -419,10 +455,10 @@ int do_sscan(stack *s) {
 	size_t fmtstart = fmtptr;
 
 	*(char*) (s->data + s->head) = 0;
-	fmt_lex l = make_fmt_lex((char*) (s->data + strptr));
+	fmt_lex l = make_fmt_lex((char*) (s->data + fmtptr));
 	while( fmtptr < s->head ) {
 #ifdef DEBUG
-		printf("\t\t\tScanning %c; fmtptr: %lu; strptr: %lu\n", l.curr_char, fmtptr, strptr);
+		printf("\t\t\tScanning %c; baseptr: %lu; fmtptr: %lu; strptr: %lu; head: %lu\n", l.curr_char, baseptr, fmtptr, strptr, s->head );
 #endif
 		tok = next_token_fmt(&l);
 		fmtptr = (l.c - (char*) s->data);
@@ -534,6 +570,7 @@ int do_sscan(stack *s) {
 			strptr++;
 		}
 	}
+	s->head = numptr;
 	return 0;
 }
 
@@ -544,7 +581,6 @@ int exec(stack *prog_stack, stack *data_stack) {
 	t_instr instr		= 0;
 	t_lnum save			= 0;
 	t_lnum val			= 0;
-	unsigned char under = 0;
 	t_rnum bytes		= *(t_rnum*) prog_stack->data;
 	magic		= (t_rnum)		bytes & MASK_MAGIC;
 	instr		= (t_instr) 	bytes & MASK_DATA;
@@ -641,13 +677,21 @@ int exec(stack *prog_stack, stack *data_stack) {
 			  case T_LINC:
 				if( (err = do_inc(data_stack, 8)) )		{ return err; }			prog_p++; break;
 			  case T_CUND:
-				if( (err = pop_num(data_stack, &save, 1)) ) { return err; } under = 1; prog_p++; goto next;
+				if( (err = pop_num(data_stack, &save, 1)) ) { return err; }		prog_p++; break;
 			  case T_RUND:
-				if( (err = pop_num(data_stack, &save, 2)) ) { return err; } under = 2; prog_p++; goto next;
+				if( (err = pop_num(data_stack, &save, 2)) ) { return err; }		prog_p++; break;
 			  case T_UND:
-				if( (err = pop_num(data_stack, &save, 4)) ) { return err; } under = 4; prog_p++; goto next;
+				if( (err = pop_num(data_stack, &save, 4)) ) { return err; }		prog_p++; break;
 			  case T_LUND:
-				if( (err = pop_num(data_stack, &save, 8)) ) { return err; } under = 8; prog_p++; goto next;
+				if( (err = pop_num(data_stack, &save, 8)) ) { return err; }		prog_p++; break;
+			  case T_COVR:
+				if( (err = push_num(data_stack, save, 1)) ) { return err; }		prog_p++; break;
+			  case T_ROVR:
+				if( (err = push_num(data_stack, save, 2)) ) { return err; }		prog_p++; break;
+			  case T_OVR:
+				if( (err = push_num(data_stack, save, 4)) ) { return err; }		prog_p++; break;
+			  case T_LOVR:
+				if( (err = push_num(data_stack, save, 8)) ) { return err; }		prog_p++; break;
 			  case T_CCMP:
 				if( (err = do_cmp(data_stack, 1)) )		{ return err; }			prog_p++; break;
 			  case T_RCMP:
@@ -682,12 +726,16 @@ int exec(stack *prog_stack, stack *data_stack) {
 				if( (err = do_put(data_stack, 4)) ) 	{ return err; }			prog_p++; break;
 			  case T_LPUT:
 				if( (err = do_put(data_stack, 8)) ) 	{ return err; }			prog_p++; break;
+			  case T_SPUT:
+				if( (err = do_sput(data_stack)) )		{ return err; }			prog_p++; break;
 			  case T_CGET:
 				if( (err = do_get(data_stack, 1)) ) 	{ return err; }			prog_p++; break;
 			  case T_RGET:
 				if( (err = do_get(data_stack, 2)) ) 	{ return err; }			prog_p++; break;
 			  case T_GET:
 				if( (err = do_get(data_stack, 4)) ) 	{ return err; }			prog_p++; break;
+			  case T_SGET:
+				if( (err = do_sget(data_stack)) )		{ return err; }			prog_p++; break;
 			  case T_LGET:
 				if( (err = do_get(data_stack, 8)) ) 	{ return err; }			prog_p++; break;
 			  case T_IN:
@@ -704,24 +752,17 @@ int exec(stack *prog_stack, stack *data_stack) {
 				if( (err = do_sscan(data_stack)) )		{ return err; }			prog_p++; break;
 			  case T_SDRP:
 				if( (err = do_sdrp(data_stack)) ) 		{ return err; } 		prog_p++; break;
-			  case T_END:
-			  	if( under ) {
-			  		err = push_num(data_stack, save, under);
-			  		if( err ) return err;
-			  	} return 0;
+			  case T_END:														return 0;
+			  default:
+				puts("Unknown instr."); prog_p++;
 			}
-		}
-		if( under ) {
-			err = push_num(data_stack, save, under);
-			under = 0;
-			if( err ) return err;
 		}
 #ifdef SHOWSTACK
 		printf("Stack state: ");
 		print_stack(*data_stack);
 		printf("----------------------------\n");
+		getchar();
 #endif
-	  next:
 		bytes = *(t_rnum*) (prog_stack->data + INSTR_SIZE*prog_p);
 		magic	= (short)	bytes & MASK_MAGIC;
 		val		= (t_num)	bytes & MASK_DATA;
@@ -743,7 +784,10 @@ void print_prog(stack prog_stack) {
 int main(int argc, char *argv[]) {
 	FILE *pbc_file = 0;
 	if( argc <= 1 ) { printf("Please provide a Polish bytecode file.\n"); return 1; }
-	pbc_file = fopen(argv[1], "r");
+	if( strcmp(argv[1],"-") == 0 )
+		pbc_file = stdin;
+	else
+		pbc_file = fopen(argv[1], "r");
 	if( pbc_file == 0 ) { printf("File %s not found.\n", argv[1]); return 1; }
 	fseek(pbc_file, 0, SEEK_END);
 	PROG_STACK_SIZE = ftell(pbc_file);

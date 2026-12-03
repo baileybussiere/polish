@@ -81,16 +81,18 @@ enum {
 	T_CSUB =	-41,	T_RSUB =	-42,	T_SUB =		-43,	T_LSUB =	-44,
 	T_CMUL =	-45,	T_RMUL =	-46,	T_MUL =		-47,	T_LMUL =	-48,
 	T_CDIV =	-49,	T_RDIV =	-50,	T_DIV =		-51,	T_LDIV =	-52,
+	T_COVR =	-53,	T_ROVR =	-54,	T_OVR =		-55,	T_LOVR =	-56,
 
-	T_SSWP =	-53,	T_SREV =	-54,	T_SSUB =	-55,
-	T_SDRP =	-57,	T_CLSF =	-58,	T_CLS =		-59,
-	T_SDUP =	-61,	T_OPNF =	-62,	T_OPN =		-63,	T_STOK =	-63,
-	T_SPUT =	-65,	T_SPUTF =	-66,	T_OUT =		-67,	T_SFMT =	-68,
-	T_SGET =	-69,	T_SGETF =	-70,	T_IN =		-71,	T_SSCN =	-72,
-	T_SCMP =	-73,	T_SCAP =	-74,	T_ERR =		-75,	T_SLOW =	-76,
 
-	T_JMP =		-77,	T_CPP =		-78,	T_END =		-79,
-	T_NEW_LABEL = -81,	T_JMP_LABEL = -82,
+	T_SSWP =	-64,	T_SREV =	-65,	T_SSUB =	-66,
+	T_SDRP =	-68,	T_CLSF =	-69,	T_CLS =		-70,
+	T_SDUP =	-72,	T_OPNF =	-73,	T_OPN =		-74,	T_STOK =	-75,
+	T_SPUT =	-76,	T_SPUTF =	-77,	T_OUT =		-78,	T_SFMT =	-79,
+	T_SGET =	-80,	T_SGETF =	-81,	T_IN =		-82,	T_SSCN =	-83,
+	T_SCMP =	-84,	T_SCAP =	-85,	T_ERR =		-86,	T_SLOW =	-87,
+
+	T_JMP =		-112,	T_CPP =		-113,	T_END =		-114,
+	T_NEW_LABEL = -129,	T_JMP_LABEL = -130,
 
 	T_NOT_LEXED_YET = -500,
 	T_INV_NUMPREF	= -501,
@@ -113,14 +115,18 @@ char *instr_names[] = {
 	"csub",		"rsub",		"sub",		"lsub",
 	"cmul",		"rmul",		"mul",		"lmul",
 	"cdiv",		"rdiv",		"div",		"ldiv",
+	"covr",		"rovr",		"ovr",		"lovr",
+	"", "",		"", "",		"", "",		"",
 	"sswp",		"srev",		"ssub",		"",
 	"sdrp",		"clsf",		"cls",		"",
 	"sdup",		"opnf",		"opn",		"stok",
 	"sput",		"sputf",	"out",		"sfmt",
 	"sget",		"sgetf",	"in",		"sscn",
 	"scmp",		"scap",		"err",		"slow",
+	"", "",		"", "",		"", "",		"", "",
+	"", "",		"", "",		"", "",		"", "",
+	"", "",		"", "",		"", "",		"", "",
 	"jmp",  	"cpp",  	"end",		"",
-	"new label","jmp label",
 };
 
 enum { /* COMPILATION ERRORS */
@@ -132,6 +138,8 @@ enum { /* COMPILATION ERRORS */
 	ERR_LABELREDEF = 6,
 	ERR_LABELUNDEF = 7,
 	ERR_LABELCHAROVERFLOW = 8,
+	ERR_LABELTOOMANY = 9,
+	ERR_TOOMANYMISSINGLABELS = 10
 };
 
 const char *err_notify = "CMPL ERR: ";
@@ -144,6 +152,8 @@ const char *err_strs[] = {
 	"Label redefinition; ",
 	"No label matching ",
 	"Total label length exceeds buffer; ",
+	"Too many labels; ",
+	"Too many missing labels to keep track of; ",
 };
 
 enum { /* RUNTIME ERRORS */
@@ -201,7 +211,7 @@ int get_num(const void *bytes, const t_rnum magic, t_lnum *val) {
 	*val = data;
 	for (unsigned i = 1; i < size/BYTES_PER_NUM; i++) {
 		t_rnum cmagic = (*(t_rnum*) (bytes + INSTR_SIZE*i)) & MASK_MAGIC;
-		if ((cmagic ^ MAGIC_CONT) != magic) { 
+		if ((cmagic ^ MAGIC_CONT) != magic) {
 			sprintf(err_extra, "%04X @ +%u (%04X)", cmagic, i, magic | MAGIC_CONT);
 			return RERR_MALF_NUM;
 		}

@@ -90,8 +90,8 @@ int next_token_fmt(fmt_lex *l) {
 	l->width = -1;
 	l->sign = 0;
 	if( c != '%' ) { __advance_fmt(l); return c; }
-//	printf("FMTLEXER: Formatting mark found: %c!\n", c);
 	c = __advance_fmt(l);
+//	printf( "FMTLEXER: Formatting mark found\n" );
 	switch( c ) {
 	  case '%':		return '%';
 	  default:	return parse_fmt(l);
@@ -168,18 +168,20 @@ int fparse_num(const fmt_lex *l, char *in, size_t *ptr, t_lnum *numval) {
 		return 0;
 	}
 	char curr_char = 0;
+//	printf( "Format Width: %lu\n", (unsigned long) l->width );
 	while( delta < (unsigned long) l->width && *(in + *ptr + delta) == l->padding ) { delta++; }
 	while( delta < (unsigned long) l->width ) {
 		curr_char = *(in + *ptr + delta++);
-		if( curr_char >= '0' && curr_char <= '9' && curr_char < l->base ) {
-			curr_char *= l->base;
-			curr_char += curr_char - '0';
+//		printf( "curr_char = %c\n", curr_char );
+		if( curr_char >= '0' && curr_char <= '9' && curr_char < '0' + l->base ) {
+			*numval *= l->base;
+			*numval += curr_char - '0';
 		} else if( curr_char >= 'a' && curr_char < 'a' + l->base - 10 ) {
-			curr_char *= l->base;
-			curr_char += curr_char - 'a' + 10;
+			*numval *= l->base;
+			*numval += curr_char - 'a' + 10;
 		} else if( curr_char >= 'A' && curr_char < 'A' + l->base - 10 ) {
-			curr_char *= l->base;
-			curr_char += curr_char - 'A' + 10;
+			*numval *= l->base;
+			*numval += curr_char - 'A' + 10;
 		} else if( l->width == -1 ) break;
 		else return 1;
 	}
